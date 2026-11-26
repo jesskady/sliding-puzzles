@@ -21,7 +21,7 @@ Variations on the 15 puzzle: one missing tile, slide tiles into the gap to put t
 - Shuffle (random legal moves, so every scramble is solvable), Reset
 - Solve: finds and plays back a solution (shortest possible when it can, otherwise a tile-by-tile strategy)
 - Peek: hover to see the solved board
-- Solve timer: starts on your first move after a shuffle, stops when solved, and keeps a best time per board. Using Solve cancels the timed attempt. Every page on the site uses the same timer: `timer.js` (logic, phase wording, display) and `timer.css` (look).
+- Solve timer: starts on your first move after a shuffle, stops when solved, and keeps two records per board: best time and fewest moves (each on its own, so they can come from different solves; a new record lights up green). Using Solve cancels the timed attempt. Every page on the site uses the same timer: `timer.js` (logic, phase wording, display) and `timer.css` (look).
 
 ## Running
 

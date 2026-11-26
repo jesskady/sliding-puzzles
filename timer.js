@@ -18,7 +18,7 @@
 // so the time, its solved color and the phase wording match site-wide.
 // A bound timer redraws itself every frame while running.
 (function () {
-  const LABELS = { free: 'Free play', ready: 'Scrambled, timer starts on first move', running: 'Solving', done: 'Solved' };
+  const LABELS = { free: 'Free play', ready: 'Starts on first move', running: 'Solving', done: 'Solved' };
   class SolveTimer {
     constructor(onTick) {
       this.onTick = onTick || (() => {});
@@ -28,7 +28,12 @@
       this.timeEl = this.phaseEl = null;
       this._frame = this._frame.bind(this);
     }
-    bind(timeEl, phaseEl) { this.timeEl = timeEl; this.phaseEl = phaseEl; return this; }
+    bind(timeEl, phaseEl) {
+      this.timeEl = timeEl; this.phaseEl = phaseEl;
+      // timer.css reserves this label's width so the strip doesn't jiggle between phases
+      if (phaseEl) phaseEl.dataset.longest = Object.values(LABELS).reduce((a, b) => (b.length > a.length ? b : a));
+      return this;
+    }
     render() {
       if (this.timeEl) {
         this.timeEl.textContent = SolveTimer.fmt(this.elapsed());

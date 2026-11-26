@@ -16,7 +16,7 @@
   .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:center; margin-bottom:12px; }
   button, select { font:inherit; padding:6px 12px; border:2px solid var(--edge); background:#fff; border-radius:6px; cursor:pointer; }
   button:hover { background:#f0e6d6; }
-  .status { min-height:1.5em; margin:8px 0; font-weight:600; }
+  .status { min-height:1.5em; margin:8px 0; font-weight:600; white-space:nowrap; } /* one line so solving never shifts the board */
   #timerbar { width:min(94vw, 520px); margin-bottom:4px; }
   /* touch-action:none so sliding a finger on the board moves tiles instead of scrolling/zooming */
   svg { width:min(94vw, 520px); height:auto; max-height:62vh; touch-action:none; user-select:none; -webkit-user-select:none; }
@@ -93,7 +93,7 @@
     <div class="timer-phase" id="phase">Free play</div>
     <div class="timer-time" id="time">0:00.00</div>
   </div>
-  <div class="timer-stats">moves <b id="moves">0</b><br>best <b id="best">–</b></div>
+  <div class="timer-stats">moves <b id="moves">0</b><br>best <b id="best">–</b><br>fewest <b id="fewest">–</b></div>
 </div>
 <div class="status" id="status"></div>
 <div id="solveinfo"></div>
@@ -451,33 +451,43 @@ const $hints = document.getElementById('hints');
 
 // ---- Timer ----------------------------------------------------------------
 // Armed by Shuffle, starts on the first move, stops when solved. Using Solve
-// abandons the timed attempt. Best times are kept per board in localStorage.
+// abandons the timed attempt. Two records are kept per board in localStorage,
+// each on its own: best time and fewest moves.
 const $best = document.getElementById('best');
+const $fewest = document.getElementById('fewest');
 const $shape = document.getElementById('shape');
 const timer = new SolveTimer().bind(document.getElementById('time'), document.getElementById('phase'));
-let bests = {}, newBest = false;
+let bests = {}, fewest = {}, newTime = false, newMoves = false;
 try { bests = JSON.parse(localStorage.getItem('tilepuzzle-best') || '{}') || {}; } catch (e) {}
+try { fewest = JSON.parse(localStorage.getItem('tilepuzzle-fewest') || '{}') || {}; } catch (e) {}
 
 function showTime() {
   timer.render();
-  const b = bests[$shape.value];
+  const b = bests[$shape.value], f = fewest[$shape.value];
   $best.textContent = b == null ? '–' : SolveTimer.fmt(b);
+  $fewest.textContent = f == null ? '–' : f;
+  $best.classList.toggle('new', newTime);
+  $fewest.classList.toggle('new', newMoves);
 }
 
-function armTimer() { timer.arm(); newBest = false; showTime(); }
-function clearTimer() { timer.clear(); newBest = false; showTime(); }
+function armTimer() { timer.arm(); newTime = newMoves = false; showTime(); }
+function clearTimer() { timer.clear(); newTime = newMoves = false; showTime(); }
 
 // Runs after every render: move count, solved message, and stopping the clock.
 function updateStatus() {
   $moves.textContent = moves;
   if (isSolved() && moves > 0) {
-    const t = timer.finish();
-    if (t !== null && (bests[$shape.value] == null || t < bests[$shape.value])) {
-      bests[$shape.value] = t; newBest = true;
-      try { localStorage.setItem('tilepuzzle-best', JSON.stringify(bests)); } catch (e) {}
+    const t = timer.finish(), key = $shape.value;
+    if (t !== null) { // only timed solves count, not ones the solver helped with
+      if (bests[key] == null || t < bests[key]) { bests[key] = t; newTime = true; }
+      if (fewest[key] == null || moves < fewest[key]) { fewest[key] = moves; newMoves = true; }
+      try {
+        localStorage.setItem('tilepuzzle-best', JSON.stringify(bests));
+        localStorage.setItem('tilepuzzle-fewest', JSON.stringify(fewest));
+      } catch (e) {}
     }
-    const time = timer.phase === 'done' ? ` in ${SolveTimer.fmt(timer.elapsed())}` : '';
-    $status.textContent = `Solved in ${moves} moves${time}!` + (newBest ? ' New best.' : '');
+    // the time is in the timer strip, and any new record lights up there
+    $status.textContent = `Solved in ${moves} moves!` + (newTime || newMoves ? ' New best!' : '');
     solvedOnce = true;
   } else $status.textContent = '';
   showTime();

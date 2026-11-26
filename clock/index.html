@@ -35,6 +35,7 @@ body{
 .app{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding-block:12px;box-sizing:border-box;height:100%}
 .phase{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
 .lastbox{text-align:center}
+@media (max-width:359px){.lastbox{visibility:hidden}} /* too narrow to show it whole; it keeps its space so nothing moves */
 .lt{font-family:var(--mono);font-weight:600;font-size:20px;line-height:1.2;min-height:1.2em}
 .faces{flex:1;min-height:0;display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:center;align-content:center}
 .face{display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -103,7 +104,8 @@ button:active{transform:translateY(1px)}
     </div>
     <div class="timer-stats">
       moves <b id="moves">0</b><br>
-      best <b id="best">–</b>
+      best <b id="best">–</b><br>
+      fewest <b id="fewest">–</b>
     </div>
   </header>
 
@@ -277,22 +279,23 @@ function highlight(slotSide,c){
 
 // ---------- state, timer, history ----------
 const timer=new SolveTimer().bind(document.getElementById('time'),document.getElementById('phase')); // see ../timer.js
-let moves=0,best=null,history=[],showHint=true;
+let moves=0,best=null,fewest=null,newRec={},history=[],showHint=true; // best time and fewest moves
 const fmt=SolveTimer.fmt;
 function hud(){
   timer.render();
-  $('moves').textContent=moves;$('best').textContent=best==null?'–':fmt(best);
+  $('moves').textContent=moves;$('best').textContent=best==null?'–':fmt(best);$('best').classList.toggle('new',!!newRec.time);
+  $('fewest').textContent=fewest==null?'–':fewest;$('fewest').classList.toggle('new',!!newRec.moves);
   document.querySelectorAll('[data-hint]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.hint==='on')===showHint));
 }
-function save(){const t=timer.toJSON();try{localStorage.setItem('clockpuzzle',JSON.stringify({clocks,pins,wheelTurns,facing,phase:t.phase,moves,best,history,showHint,startT:t.start,elapsed:t.elapsed}));}catch(e){}}
+function save(){const t=timer.toJSON();try{localStorage.setItem('clockpuzzle',JSON.stringify({clocks,pins,wheelTurns,facing,phase:t.phase,moves,best,fewest,history,showHint,startT:t.start,elapsed:t.elapsed}));}catch(e){}}
 function load(){
   try{const d=JSON.parse(localStorage.getItem('clockpuzzle')||'null');if(!d||!Array.isArray(d.clocks))return;
-    clocks=d.clocks;pins=d.pins;wheelTurns=d.wheelTurns||[0,0,0,0];facing=d.facing||0;timer.load({phase:d.phase||'free',start:d.startT,elapsed:d.elapsed});moves=d.moves||0;best=d.best??null;history=d.history||[];showHint=d.showHint!==false;
+    clocks=d.clocks;pins=d.pins;wheelTurns=d.wheelTurns||[0,0,0,0];facing=d.facing||0;timer.load({phase:d.phase||'free',start:d.startT,elapsed:d.elapsed});moves=d.moves||0;best=d.best??null;fewest=d.fewest??null;history=d.history||[];showHint=d.showHint!==false;
   }catch(e){}
 }
 function afterTurn(){
   timer.move();
-  if(timer.phase==='running'&&isSolved()){const t=timer.finish();if(best==null||t<best)best=t;}
+  if(timer.phase==='running'&&isSolved()){const t=timer.finish();if(best==null||t<best){best=t;newRec.time=true;}if(fewest==null||moves<fewest){fewest=moves;newRec.moves=true;}}
   draw();hud();save();
 }
 function doTurn(s,c,k,record=true){
@@ -362,7 +365,7 @@ function scramble(){
   }
   pins=pins.map(()=>Math.random()<.5);
   if(isSolved())return scramble();
-  timer.arm();moves=0;history=[];$('last').textContent='';
+  timer.arm();newRec={};moves=0;history=[];$('last').textContent='';
   draw();hud();save();
 }
 $('btnScramble').onclick=scramble;
@@ -372,7 +375,7 @@ $('btnUndo').onclick=()=>{
   else{turn(h.s,h.c,-h.k);moves++;$('last').textContent='undo';afterTurn();}
 };
 $('btnFlip').onclick=()=>{facing=1-facing;buildAll();draw(true);save();$('last').textContent='flipped';};
-$('btnReset').onclick=()=>{clocks=[Array(9).fill(0),Array(9).fill(0)];wheelTurns=[0,0,0,0];pins=[false,false,false,false];timer.clear();moves=0;history=[];$('last').textContent='';draw(true);hud();save();};
+$('btnReset').onclick=()=>{clocks=[Array(9).fill(0),Array(9).fill(0)];wheelTurns=[0,0,0,0];pins=[false,false,false,false];timer.clear();newRec={};moves=0;history=[];$('last').textContent='';draw(true);hud();save();};
 $('btnHelp').onclick=()=>{$('sheet').hidden=false;};
 $('btnClose').onclick=()=>{$('sheet').hidden=true;};
 document.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{showHint=b.dataset.hint==='on';hud();save();});

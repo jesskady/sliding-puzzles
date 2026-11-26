@@ -1,10 +1,20 @@
 /* Shared solve-timer display, used by every puzzle page (see timer.js).
-   Pages supply the colors: --ink, --muted and --good. */
+   Pages supply the colors: --ink, --muted and --good.
+
+   Every line in the strip stays on one line, so the strip's height never
+   changes and the puzzle below never shifts. On a phone too narrow for it
+   all, the middle item (if a page has one) clips instead of wrapping. */
 .timer-bar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
-.timer-phase{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.timer-bar>*{flex:none}
+.timer-bar>:not(:first-child):not(:last-child){flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap}
+.timer-phase{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;white-space:nowrap}
+/* reserve the longest label's width (timer.js sets data-longest) so nothing slides sideways when the label changes */
+.timer-phase::after{content:attr(data-longest);display:block;height:0;overflow:hidden;visibility:hidden}
 .timer-time{font-family:'IBM Plex Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-weight:600;font-size:40px;
-  font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.01em}
+  font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.01em;white-space:nowrap}
 .timer-time.done{color:var(--good)}
 .timer-stats{text-align:right;font-family:'IBM Plex Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:13px;
-  color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.5}
+  color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.5;white-space:nowrap}
 .timer-stats b{color:var(--ink);font-weight:500}
+.timer-stats b.new{color:var(--good)} /* a record set by the solve just finished */
+@media (max-width:400px){.timer-time{font-size:30px}.timer-bar{gap:8px}}

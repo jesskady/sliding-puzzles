@@ -39,6 +39,7 @@ body{
 .app>*{flex:none}
 .phase{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
 .lastbox{text-align:center}
+@media (max-width:359px){.lastbox{visibility:hidden}} /* too narrow to show it whole; it keeps its space so nothing moves */
 .lt{font-family:var(--mono);font-weight:600;font-size:30px;line-height:1;min-height:1em}
 /* the board takes whatever height is left, so the buttons always stay on screen */
 #board{flex:1 1 0;min-height:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -108,8 +109,9 @@ body.arranging #board{cursor:grab}
       <div class="lt" id="last"></div>
     </div>
     <div class="timer-stats">
-      <span id="size">3×3</span> · moves <b id="moves">0</b><br>
-      best <b id="best">–</b>
+      <span id="size">3×3</span><br>moves <b id="moves">0</b><br>
+      best <b id="best">–</b><br>
+      fewest <b id="fewest">–</b>
     </div>
   </header>
 
@@ -488,7 +490,7 @@ function render(){
 
 // ---------- state ----------
 const timer=new SolveTimer().bind(document.getElementById('time'),document.getElementById('phase')); // see ../timer.js
-let moves=0, best={}, history=[], scrambleText='';
+let moves=0, best={}, fewest={}, newRec={}, history=[], scrambleText=''; // best time and fewest moves, per cube size
 let mode='rotate', dbl=false, wide=false;
 const $=id=>document.getElementById(id);
 const fmt=SolveTimer.fmt;
@@ -497,7 +499,8 @@ function updateHud(){
   timer.render();
   $('moves').textContent=moves;
   $('size').textContent=N+'×'+N;
-  $('best').textContent=best[N]==null?'–':fmt(best[N]);
+  $('best').textContent=best[N]==null?'–':fmt(best[N]);$('best').classList.toggle('new',!!newRec.time);
+  $('fewest').textContent=fewest[N]==null?'–':fewest[N];$('fewest').classList.toggle('new',!!newRec.moves);
   $('scr').textContent=scrambleText;
   const cur={anim:animSpeed,mode,size:String(N)};
   document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',cur[b.dataset.k]===b.dataset.v));
@@ -509,7 +512,7 @@ function updateHud(){
 function save(){
   try{localStorage.setItem('swipecube',JSON.stringify(snapshot()));}catch(e){}
 }
-function snapshot(){const t=timer.toJSON();return {N,stickers,phase:t.phase,startT:t.start,elapsed:t.elapsed,moves,best,history,scrambleText,mode,dbl,wide,animSpeed,layout};}
+function snapshot(){const t=timer.toJSON();return {N,stickers,phase:t.phase,startT:t.start,elapsed:t.elapsed,moves,best,fewest,history,scrambleText,mode,dbl,wide,animSpeed,layout};}
 function restore(d){
   if(!d||!Array.isArray(d.stickers))return;
   const n=d.N||3;if(d.stickers.length!==6*n*n)return;
@@ -517,7 +520,7 @@ function restore(d){
   const legacy=!d.N; // saved before sizes existed: single-layer moves, undoubled coordinates already match 3x3
   stickers=legacy?d.stickers.map(s=>({p:mul(s.p,2),n:s.n,c:s.c})):d.stickers;
   timer.load({phase:d.phase||'free',start:d.startT,elapsed:d.elapsed});moves=d.moves||0;
-  best=typeof d.best==='number'?{3:d.best}:(d.best||{});
+  best=typeof d.best==='number'?{3:d.best}:(d.best||{});fewest=d.fewest||{};
   history=legacy?[]:(d.history||[]);
   scrambleText=d.scrambleText||'';mode=d.mode||'rotate';dbl=!!d.dbl;wide=!!d.wide;
   if(SPEEDS[d.animSpeed]!==undefined)animSpeed=d.animSpeed;
@@ -532,7 +535,7 @@ function doMove(m,{record=true}={}){
   if(record)history.push(m);
   if(!m.all)moves++;
   if(!m.all)timer.move();
-  if(timer.phase==='running'&&isSolved()){const t=timer.finish();if(best[N]==null||t<best[N])best[N]=t;}
+  if(timer.phase==='running'&&isSolved()){const t=timer.finish();if(best[N]==null||t<best[N]){best[N]=t;newRec.time=true;}if(fewest[N]==null||moves<fewest[N]){fewest[N]=moves;newRec.moves=true;}}
   render();runAnim(plan);updateHud();save();
   try{navigator.vibrate&&navigator.vibrate(6);}catch(e){}
 }
@@ -621,10 +624,10 @@ function scramble(){
     seq.push(nameOf(m).replace("'","")+['',"'",'2'][v]);
   }
   scrambleText=seq.join(' ');
-  timer.arm();moves=0;history=[];showLast('');
+  timer.arm();newRec={};moves=0;history=[];showLast('');
   render();updateHud();save();
 }
-function resetCube(){stopAnim();stickers=solvedStickers();timer.clear();moves=0;history=[];scrambleText='';showLast('');render();updateHud();save();}
+function resetCube(){stopAnim();stickers=solvedStickers();timer.clear();newRec={};moves=0;history=[];scrambleText='';showLast('');render();updateHud();save();}
 $('btnScramble').onclick=scramble;
 $('btnUndo').onclick=()=>{
   const m=history.pop();if(!m)return;
