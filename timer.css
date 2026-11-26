@@ -1,0 +1,10 @@
+/* Shared solve-timer display, used by every puzzle page (see timer.js).
+   Pages supply the colors: --ink, --muted and --good. */
+.timer-bar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.timer-phase{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.timer-time{font-family:'IBM Plex Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-weight:600;font-size:40px;
+  font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.01em}
+.timer-time.done{color:var(--good)}
+.timer-stats{text-align:right;font-family:'IBM Plex Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:13px;
+  color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.5}
+.timer-stats b{color:var(--ink);font-weight:500}

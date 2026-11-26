@@ -4,8 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tile Puzzle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="timer.css">
 <style>
-  :root { --bg:#f4f1ea; --ink:#2b2a28; --tile:#e0a458; --tile-ok:#8fb996; --empty:#d9d3c7; --edge:#2b2a28; }
+  :root { --bg:#f4f1ea; --ink:#2b2a28; --tile:#e0a458; --tile-ok:#8fb996; --empty:#d9d3c7; --edge:#2b2a28; --muted:#7a756c; --good:#3f8a55; }
   body { margin:0; min-height:100vh; display:flex; flex-direction:column; align-items:center;
          background:var(--bg); color:var(--ink); font:16px system-ui, sans-serif; padding:24px 16px; box-sizing:border-box; }
   h1 { margin:0 0 12px; font-size:1.6rem; }
@@ -13,6 +17,7 @@
   button, select { font:inherit; padding:6px 12px; border:2px solid var(--edge); background:#fff; border-radius:6px; cursor:pointer; }
   button:hover { background:#f0e6d6; }
   .status { min-height:1.5em; margin:8px 0; font-weight:600; }
+  #timerbar { width:min(94vw, 520px); margin-bottom:4px; }
   /* touch-action:none so sliding a finger on the board moves tiles instead of scrolling/zooming */
   svg { width:min(94vw, 520px); height:auto; max-height:62vh; touch-action:none; user-select:none; -webkit-user-select:none; }
   #peek { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
@@ -83,12 +88,19 @@
   <label id="hintsLabel"><input type="checkbox" id="hints" checked> Highlight tiles in place</label>
   <label class="mouse-only"><input type="checkbox" id="mousemode"> Mouse-move control</label>
 </div>
-<div>Moves: <span id="moves">0</span></div>
+<div class="timer-bar" id="timerbar">
+  <div>
+    <div class="timer-phase" id="phase">Free play</div>
+    <div class="timer-time" id="time">0:00.00</div>
+  </div>
+  <div class="timer-stats">moves <b id="moves">0</b><br>best <b id="best">–</b></div>
+</div>
 <div class="status" id="status"></div>
 <div id="solveinfo"></div>
 <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
 <canvas id="twist" hidden></canvas>
 
+<script src="timer.js"></script>
 <script>
 // ---- Board geometry -------------------------------------------------------
 // A board is a list of cells, each with a polygon (array of [x,y]), a center,
@@ -437,6 +449,40 @@ const $moves = document.getElementById('moves');
 const $status = document.getElementById('status');
 const $hints = document.getElementById('hints');
 
+// ---- Timer ----------------------------------------------------------------
+// Armed by Shuffle, starts on the first move, stops when solved. Using Solve
+// abandons the timed attempt. Best times are kept per board in localStorage.
+const $best = document.getElementById('best');
+const $shape = document.getElementById('shape');
+const timer = new SolveTimer().bind(document.getElementById('time'), document.getElementById('phase'));
+let bests = {}, newBest = false;
+try { bests = JSON.parse(localStorage.getItem('tilepuzzle-best') || '{}') || {}; } catch (e) {}
+
+function showTime() {
+  timer.render();
+  const b = bests[$shape.value];
+  $best.textContent = b == null ? '–' : SolveTimer.fmt(b);
+}
+
+function armTimer() { timer.arm(); newBest = false; showTime(); }
+function clearTimer() { timer.clear(); newBest = false; showTime(); }
+
+// Runs after every render: move count, solved message, and stopping the clock.
+function updateStatus() {
+  $moves.textContent = moves;
+  if (isSolved() && moves > 0) {
+    const t = timer.finish();
+    if (t !== null && (bests[$shape.value] == null || t < bests[$shape.value])) {
+      bests[$shape.value] = t; newBest = true;
+      try { localStorage.setItem('tilepuzzle-best', JSON.stringify(bests)); } catch (e) {}
+    }
+    const time = timer.phase === 'done' ? ` in ${SolveTimer.fmt(timer.elapsed())}` : '';
+    $status.textContent = `Solved in ${moves} moves${time}!` + (newBest ? ' New best.' : '');
+    solvedOnce = true;
+  } else $status.textContent = '';
+  showTime();
+}
+
 function newBoard(spec) {
   const [shape, arg] = spec.split(':');
   board = builders[shape](arg.includes('-') ? arg.split('-').map(Number) : Number(arg));
@@ -459,6 +505,7 @@ function solvedState() {
 function resetSolved() {
   state = solvedState();
   moves = 0;
+  clearTimer();
 }
 
 function emptyCell() { return state.indexOf(0); }
@@ -485,7 +532,7 @@ function shuffle() {
     const T = board.twist, n = 360 / T.step;
     for (let i = 0; i < 30; i++) turnDisk(Math.floor(Math.random() * T.centers.length), 1 + Math.floor(Math.random() * (n - 1)));
     if (isSolved()) return shuffle();
-    moves = 0; solvedOnce = false;
+    moves = 0; solvedOnce = false; armTimer();
     render();
     return;
   }
@@ -494,7 +541,7 @@ function shuffle() {
     for (let i = 0; i < board.cells.length * 8; i++)
       spinRing(Math.floor(Math.random() * board.rings.length), Math.random() < 0.5 ? 1 : -1);
     if (isSolved()) return shuffle();
-    moves = 0; solvedOnce = false;
+    moves = 0; solvedOnce = false; armTimer();
     render();
     return;
   }
@@ -509,7 +556,7 @@ function shuffle() {
     prev = e;
   }
   if (isSolved()) return shuffle();
-  moves = 0; solvedOnce = false;
+  moves = 0; solvedOnce = false; armTimer();
   render();
 }
 
@@ -520,6 +567,7 @@ function tryMove(cellIdx, auto = false) {
   if (!board.cells[e].neighbors.includes(cellIdx)) return;
   state[e] = state[cellIdx]; state[cellIdx] = 0;
   moves++;
+  if (!auto) timer.move();
   render();
 }
 
@@ -676,9 +724,7 @@ function renderTwist() {
     ctx.lineWidth = T.r * 0.03; ctx.strokeStyle = 'rgba(255,255,255,.8)';
     ctx.beginPath(); circle(T.centers[twDrag.disk]); ctx.stroke();
   }
-  $moves.textContent = moves;
-  if (isSolved() && moves > 0) { $status.textContent = `Solved in ${moves} moves!`; solvedOnce = true; }
-  else $status.textContent = '';
+  updateStatus();
 }
 
 // Drag a disk around its center: it follows your finger, then snaps to the
@@ -748,7 +794,7 @@ function twRelease(ev) {
     const t = Math.min(1, (now - t0) / dur), e = 1 - (1 - t) ** 3;
     twDrag.angle = from + (to - from) * e;
     if (t < 1) { render(); requestAnimationFrame(frame); return; }
-    if (k) { turnDisk(twDrag.disk, k); moves += Math.abs(k); }
+    if (k) { turnDisk(twDrag.disk, k); moves += Math.abs(k); timer.move(); }
     twDrag = null; render();
   };
   requestAnimationFrame(frame);
@@ -780,9 +826,7 @@ function render() {
     g.classList.toggle('movable', movable.has(idx));
     g.classList.toggle('home', $hints.checked && atHome(tile, idx));
   });
-  $moves.textContent = moves;
-  if (isSolved() && moves > 0) { $status.textContent = `Solved in ${moves} moves!`; solvedOnce = true; }
-  else $status.textContent = '';
+  updateStatus();
 }
 
 // ---- Mouse-move control ---------------------------------------------------
@@ -908,7 +952,7 @@ svg.addEventListener('pointermove', ev => {
   while (Math.abs(rdrag.acc) >= step) {
     const s = Math.sign(rdrag.acc);
     rdrag.acc -= s * step;
-    spinRing(rdrag.ring, s); moves++; turned = true;
+    spinRing(rdrag.ring, s); moves++; timer.move(); turned = true;
   }
   if (turned) render();
 });
@@ -939,6 +983,7 @@ function play(seq, i, delay) {
 $solve.addEventListener('click', () => {
   if (solver || playTimer) return cancelSolve();
   if (isSolved()) return;
+  clearTimer(); // an assisted solve isn't timed
   const t0 = performance.now();
   solver = new Worker('solver.js');
   $solve.textContent = 'Stop';

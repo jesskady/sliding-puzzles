@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="../timer.css">
 <style>
 /* Layout: one-screen instrument. Timer strip, exploded cube board (front face framed by its four neighbours), bottom row of rearrangeable blocks (x/y pad, z pad, back preview, slice/wide toggle), control row. Single dark world so sticker colours glow. */
 :root{
@@ -36,12 +37,7 @@ body{
 }
 .app{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding-block:12px;box-sizing:border-box;height:100%}
 .app>*{flex:none}
-header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
-.time{font-family:var(--mono);font-weight:600;font-size:40px;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.01em}
-.time.done{color:var(--good)}
 .phase{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
-.stats{text-align:right;font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.5}
-.stats b{color:var(--ink);font-weight:500}
 .lastbox{text-align:center}
 .lt{font-family:var(--mono);font-weight:600;font-size:30px;line-height:1;min-height:1em}
 /* the board takes whatever height is left, so the buttons always stay on screen */
@@ -102,16 +98,16 @@ body.arranging #board{cursor:grab}
 <body>
 
 <div class="app">
-  <header>
+  <header class="timer-bar">
     <div>
-      <div class="phase" id="phase">Free play</div>
-      <div class="time" id="time">0:00.00</div>
+      <div class="timer-phase" id="phase">Free play</div>
+      <div class="timer-time" id="time">0:00.00</div>
     </div>
     <div class="lastbox">
       <div class="phase">Last turn</div>
       <div class="lt" id="last"></div>
     </div>
-    <div class="stats">
+    <div class="timer-stats">
       <span id="size">3×3</span> · moves <b id="moves">0</b><br>
       best <b id="best">–</b>
     </div>
@@ -183,6 +179,7 @@ body.arranging #board{cursor:grab}
   <button id="btnClose" class="primary">Done</button>
 </div></div>
 
+<script src="../timer.js"></script>
 <script>
 (function(){
 const NS='http://www.w3.org/2000/svg';
@@ -490,17 +487,14 @@ function render(){
 }
 
 // ---------- state ----------
-let phase='free'; // free | ready | running | done
-let startT=0, endT=0, moves=0, best={}, history=[], scrambleText='';
+const timer=new SolveTimer().bind(document.getElementById('time'),document.getElementById('phase')); // see ../timer.js
+let moves=0, best={}, history=[], scrambleText='';
 let mode='rotate', dbl=false, wide=false;
 const $=id=>document.getElementById(id);
-const fmt=ms=>{const cs=Math.floor(ms/10),m=Math.floor(cs/6000),s=Math.floor(cs/100)%60,c=cs%100;return m+':'+String(s).padStart(2,'0')+'.'+String(c).padStart(2,'0');};
+const fmt=SolveTimer.fmt;
 
 function updateHud(){
-  const t=phase==='running'?performance.now()-startT:(phase==='done'?endT-startT:0);
-  $('time').textContent=fmt(Math.max(0,t));
-  $('time').classList.toggle('done',phase==='done');
-  $('phase').textContent={free:'Free play',ready:'Scrambled, timer starts on first turn',running:'Solving',done:'Solved'}[phase];
+  timer.render();
   $('moves').textContent=moves;
   $('size').textContent=N+'×'+N;
   $('best').textContent=best[N]==null?'–':fmt(best[N]);
@@ -511,27 +505,24 @@ function updateHud(){
   for(const [key,on] of [['slice',!wide],['wide',wide]])for(const el of wideUI[key])el.classList.toggle('on',on);
   blockG.wide.classList.toggle('off',N<4);
 }
-function tick(){if(phase!=='running')return;updateHud();requestAnimationFrame(tick);}
 
 function save(){
   try{localStorage.setItem('swipecube',JSON.stringify(snapshot()));}catch(e){}
 }
-function snapshot(){return {N,stickers,phase,startT:phase==='running'?Date.now()-(performance.now()-startT):0,elapsed:endT-startT,moves,best,history,scrambleText,mode,dbl,wide,animSpeed,layout};}
+function snapshot(){const t=timer.toJSON();return {N,stickers,phase:t.phase,startT:t.start,elapsed:t.elapsed,moves,best,history,scrambleText,mode,dbl,wide,animSpeed,layout};}
 function restore(d){
   if(!d||!Array.isArray(d.stickers))return;
   const n=d.N||3;if(d.stickers.length!==6*n*n)return;
   N=n;
   const legacy=!d.N; // saved before sizes existed: single-layer moves, undoubled coordinates already match 3x3
   stickers=legacy?d.stickers.map(s=>({p:mul(s.p,2),n:s.n,c:s.c})):d.stickers;
-  phase=d.phase||'free';moves=d.moves||0;
+  timer.load({phase:d.phase||'free',start:d.startT,elapsed:d.elapsed});moves=d.moves||0;
   best=typeof d.best==='number'?{3:d.best}:(d.best||{});
   history=legacy?[]:(d.history||[]);
   scrambleText=d.scrambleText||'';mode=d.mode||'rotate';dbl=!!d.dbl;wide=!!d.wide;
   if(SPEEDS[d.animSpeed]!==undefined)animSpeed=d.animSpeed;
   if(validLayout(d.layout))layout=d.layout;
   else if(typeof d.layout==='string'&&validLayout(d.layout+',wide'))layout=d.layout+',wide';
-  if(phase==='running'){startT=performance.now()-(Date.now()-d.startT);requestAnimationFrame(tick);}
-  if(phase==='done'){startT=0;endT=d.elapsed||0;}
 }
 
 function doMove(m,{record=true}={}){
@@ -540,8 +531,8 @@ function doMove(m,{record=true}={}){
   apply(m);
   if(record)history.push(m);
   if(!m.all)moves++;
-  if(phase==='ready'&&!m.all){phase='running';startT=performance.now();requestAnimationFrame(tick);}
-  if(phase==='running'&&isSolved()){phase='done';endT=performance.now();const t=endT-startT;if(best[N]==null||t<best[N])best[N]=t;}
+  if(!m.all)timer.move();
+  if(timer.phase==='running'&&isSolved()){const t=timer.finish();if(best[N]==null||t<best[N])best[N]=t;}
   render();runAnim(plan);updateHud();save();
   try{navigator.vibrate&&navigator.vibrate(6);}catch(e){}
 }
@@ -630,10 +621,10 @@ function scramble(){
     seq.push(nameOf(m).replace("'","")+['',"'",'2'][v]);
   }
   scrambleText=seq.join(' ');
-  phase='ready';moves=0;history=[];startT=endT=0;showLast('');
+  timer.arm();moves=0;history=[];showLast('');
   render();updateHud();save();
 }
-function resetCube(){stopAnim();stickers=solvedStickers();phase='free';moves=0;history=[];scrambleText='';startT=endT=0;showLast('');render();updateHud();save();}
+function resetCube(){stopAnim();stickers=solvedStickers();timer.clear();moves=0;history=[];scrambleText='';showLast('');render();updateHud();save();}
 $('btnScramble').onclick=scramble;
 $('btnUndo').onclick=()=>{
   const m=history.pop();if(!m)return;

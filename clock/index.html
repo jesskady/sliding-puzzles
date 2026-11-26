@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="../timer.css">
 <style>
 /* Layout: one-screen instrument. Timer strip, the two faces of the puzzle (the side facing you on top, the back below), control row. The light side and dark side are styled differently so you always know which one you're holding. */
 :root{
@@ -32,14 +33,9 @@ body{
   padding-right:max(16px, env(safe-area-inset-right, 0px));
 }
 .app{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:10px;padding-block:12px;box-sizing:border-box;height:100%}
-header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
-.time{font-family:var(--mono);font-weight:600;font-size:36px;font-variant-numeric:tabular-nums;line-height:1}
-.time.done{color:var(--good)}
 .phase{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
 .lastbox{text-align:center}
 .lt{font-family:var(--mono);font-weight:600;font-size:20px;line-height:1.2;min-height:1.2em}
-.stats{text-align:right;font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.5}
-.stats b{color:var(--ink);font-weight:500}
 .faces{flex:1;min-height:0;display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:center;align-content:center}
 .face{display:flex;flex-direction:column;align-items:center;gap:2px}
 .face .cap{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
@@ -96,16 +92,16 @@ button:active{transform:translateY(1px)}
 </head>
 <body>
 <div class="app">
-  <header>
+  <header class="timer-bar">
     <div>
-      <div class="phase" id="phase">Free play</div>
-      <div class="time" id="time">0:00.00</div>
+      <div class="timer-phase" id="phase">Free play</div>
+      <div class="timer-time" id="time">0:00.00</div>
     </div>
     <div class="lastbox">
       <div class="phase">Last move</div>
       <div class="lt" id="last"></div>
     </div>
-    <div class="stats">
+    <div class="timer-stats">
       moves <b id="moves">0</b><br>
       best <b id="best">–</b>
     </div>
@@ -160,6 +156,7 @@ button:active{transform:translateY(1px)}
   <p><button id="btnClose" class="primary" style="flex:none;margin-top:12px">Done</button></p>
 </div></div>
 
+<script src="../timer.js"></script>
 <script>
 (function(){
 const NS='http://www.w3.org/2000/svg';
@@ -250,7 +247,7 @@ function draw(instant){
   for(const v of views){
     for(let p=0;p<4;p++){const isUp=up(v.side,p);v.pins[p].setAttribute('class','pin '+(isUp?'up':'down'));v.pins[p].setAttribute('r',isUp?10:7);}
     const solved=isSolved();
-    v.dials.forEach(d=>d.classList.toggle('solved',solved&&phase==='done'));
+    v.dials.forEach(d=>d.classList.toggle('solved',solved&&timer.phase==='done'));
   }
   if(instant||reduced){for(const v of views){v.shown=v.shown.map((_,i)=>targetHand(v,i));v.wshown=v.wshown.map((_,c)=>targetWheel(v,c));}apply();return;}
   if(!raf){let t0=performance.now();const step=now=>{
@@ -279,27 +276,23 @@ function highlight(slotSide,c){
 }
 
 // ---------- state, timer, history ----------
-let phase='free',startT=0,endT=0,moves=0,best=null,history=[],showHint=true;
-const fmt=ms=>{const cs=Math.floor(ms/10),m=Math.floor(cs/6000),s=Math.floor(cs/100)%60,c=cs%100;return m+':'+String(s).padStart(2,'0')+'.'+String(c).padStart(2,'0');};
+const timer=new SolveTimer().bind(document.getElementById('time'),document.getElementById('phase')); // see ../timer.js
+let moves=0,best=null,history=[],showHint=true;
+const fmt=SolveTimer.fmt;
 function hud(){
-  const t=phase==='running'?performance.now()-startT:(phase==='done'?endT-startT:0);
-  $('time').textContent=fmt(Math.max(0,t));$('time').classList.toggle('done',phase==='done');
-  $('phase').textContent={free:'Free play',ready:'Scrambled, timer starts on first turn',running:'Solving',done:'Solved'}[phase];
+  timer.render();
   $('moves').textContent=moves;$('best').textContent=best==null?'–':fmt(best);
   document.querySelectorAll('[data-hint]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.hint==='on')===showHint));
 }
-function tick(){if(phase!=='running')return;hud();requestAnimationFrame(tick);}
-function save(){try{localStorage.setItem('clockpuzzle',JSON.stringify({clocks,pins,wheelTurns,facing,phase,moves,best,history,showHint,startT:phase==='running'?Date.now()-(performance.now()-startT):0,elapsed:endT-startT}));}catch(e){}}
+function save(){const t=timer.toJSON();try{localStorage.setItem('clockpuzzle',JSON.stringify({clocks,pins,wheelTurns,facing,phase:t.phase,moves,best,history,showHint,startT:t.start,elapsed:t.elapsed}));}catch(e){}}
 function load(){
   try{const d=JSON.parse(localStorage.getItem('clockpuzzle')||'null');if(!d||!Array.isArray(d.clocks))return;
-    clocks=d.clocks;pins=d.pins;wheelTurns=d.wheelTurns||[0,0,0,0];facing=d.facing||0;phase=d.phase||'free';moves=d.moves||0;best=d.best??null;history=d.history||[];showHint=d.showHint!==false;
-    if(phase==='running'){startT=performance.now()-(Date.now()-d.startT);requestAnimationFrame(tick);}
-    if(phase==='done'){startT=0;endT=d.elapsed||0;}
+    clocks=d.clocks;pins=d.pins;wheelTurns=d.wheelTurns||[0,0,0,0];facing=d.facing||0;timer.load({phase:d.phase||'free',start:d.startT,elapsed:d.elapsed});moves=d.moves||0;best=d.best??null;history=d.history||[];showHint=d.showHint!==false;
   }catch(e){}
 }
 function afterTurn(){
-  if(phase==='ready'){phase='running';startT=performance.now();requestAnimationFrame(tick);}
-  if(phase==='running'&&isSolved()){phase='done';endT=performance.now();const t=endT-startT;if(best==null||t<best)best=t;}
+  timer.move();
+  if(timer.phase==='running'&&isSolved()){const t=timer.finish();if(best==null||t<best)best=t;}
   draw();hud();save();
 }
 function doTurn(s,c,k,record=true){
@@ -369,7 +362,7 @@ function scramble(){
   }
   pins=pins.map(()=>Math.random()<.5);
   if(isSolved())return scramble();
-  phase='ready';moves=0;history=[];startT=endT=0;$('last').textContent='';
+  timer.arm();moves=0;history=[];$('last').textContent='';
   draw();hud();save();
 }
 $('btnScramble').onclick=scramble;
@@ -379,7 +372,7 @@ $('btnUndo').onclick=()=>{
   else{turn(h.s,h.c,-h.k);moves++;$('last').textContent='undo';afterTurn();}
 };
 $('btnFlip').onclick=()=>{facing=1-facing;buildAll();draw(true);save();$('last').textContent='flipped';};
-$('btnReset').onclick=()=>{clocks=[Array(9).fill(0),Array(9).fill(0)];wheelTurns=[0,0,0,0];pins=[false,false,false,false];phase='free';moves=0;history=[];startT=endT=0;$('last').textContent='';draw(true);hud();save();};
+$('btnReset').onclick=()=>{clocks=[Array(9).fill(0),Array(9).fill(0)];wheelTurns=[0,0,0,0];pins=[false,false,false,false];timer.clear();moves=0;history=[];$('last').textContent='';draw(true);hud();save();};
 $('btnHelp').onclick=()=>{$('sheet').hidden=false;};
 $('btnClose').onclick=()=>{$('sheet').hidden=true;};
 document.querySelectorAll('[data-hint]').forEach(b=>b.onclick=()=>{showHint=b.dataset.hint==='on';hud();save();});
